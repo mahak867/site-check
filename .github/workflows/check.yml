@@ -1,0 +1,40 @@
+name: Site check
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        site: [chutti-bay, chutti-ward, chutti-clinic]
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fetch the organisers' check
+        run: |
+          git clone --quiet --depth 1 https://github.com/cognizant-ai-labs/agentic-web.git kit
+          git -C kit log -1 --format='Check version: %H %cI'
+          node --version
+          google-chrome --version
+      - name: Check the live site
+        run: |
+          set -o pipefail
+          mkdir -p out
+          node kit/conformance/check_site.mjs "https://${{ matrix.site }}.vercel.app/" 2>&1 | tee "out/${{ matrix.site }}.txt"
+      - name: Gather the check's screenshots
+        if: always()
+        run: cp -r "${TMPDIR:-/tmp}/stage1-page-check" out/ || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.site }}
+          path: out
+          retention-days: 14
